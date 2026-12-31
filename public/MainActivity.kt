@@ -241,7 +241,131 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         scrollOnboarding.addView(containerOnboarding)
 
-        // 1. PORTADA
+        fun ocultarTecladoOnboarding() {
+            try {
+                val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+                val foco = currentFocus
+                if (foco != null) imm.hideSoftInputFromWindow(foco.windowToken, 0)
+            } catch (_: Exception) {}
+        }
+
+        fun crearCampoPinConOjito(
+            hintText: String,
+            maxDigitos: Int = 4,
+            imeAction: Int = EditorInfo.IME_ACTION_DONE
+        ): Pair<LinearLayout, EditText> {
+            val contenedor = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = crearBordeRedondo(
+                    if (esModoOscuro) "#0F172A" else "#F8FAFC",
+                    if (esModoOscuro) "#334155" else "#CBD5E1",
+                    14f
+                )
+                setPadding(dp(14), dp(2), dp(6), dp(2))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { setMargins(0, 0, 0, dp(10)) }
+            }
+            var pinVisible = false
+            val input = EditText(this).apply {
+                hint = hintText
+                textSize = 15f
+                isSingleLine = true
+                maxLines = 1
+                imeOptions = imeAction
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+                if (maxDigitos > 0) {
+                    filters = arrayOf(android.text.InputFilter.LengthFilter(maxDigitos))
+                }
+                setBackgroundColor(Color.TRANSPARENT)
+                setTextColor(Color.parseColor(if (esModoOscuro) "#F8FAFC" else "#0F172A"))
+                setHintTextColor(Color.parseColor(if (esModoOscuro) "#64748B" else "#94A3B8"))
+                setPadding(0, dp(12), dp(8), dp(12))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            val btnVerPin = TextView(this).apply {
+                text = "👁️"
+                textSize = 16f
+                gravity = Gravity.CENTER
+                contentDescription = "Mostrar u ocultar PIN"
+                layoutParams = LinearLayout.LayoutParams(dp(42), dp(42))
+                aplicarEfectoPresion(this)
+                setOnClickListener {
+                    pinVisible = !pinVisible
+                    val cursor = input.selectionEnd.coerceAtLeast(0)
+                    input.inputType = if (pinVisible) {
+                        android.text.InputType.TYPE_CLASS_NUMBER
+                    } else {
+                        android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+                    }
+                    text = if (pinVisible) "🙈" else "👁️"
+                    input.setSelection(cursor.coerceAtMost(input.text?.length ?: 0))
+                }
+            }
+            contenedor.addView(input)
+            contenedor.addView(btnVerPin)
+            return Pair(contenedor, input)
+        }
+
+        fun crearTabsAccesoDueno(activoRegistro: Boolean, alCambiar: (irARegistro: Boolean) -> Unit): LinearLayout {
+            val barra = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                weightSum = 2f
+                background = crearBordeRedondo(
+                    if (esModoOscuro) "#0F172A" else "#F1F5F9",
+                    if (esModoOscuro) "#334155" else "#E2E8F0",
+                    14f
+                )
+                setPadding(dp(4), dp(4), dp(4), dp(4))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { setMargins(0, 0, 0, dp(14)) }
+            }
+            val tabLogin = TextView(this).apply {
+                text = "Iniciar Sesión"
+                textSize = 13.5f
+                gravity = Gravity.CENTER
+                setTypeface(null, Typeface.BOLD)
+                setPadding(dp(8), dp(10), dp(8), dp(10))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                if (!activoRegistro) {
+                    background = crearDegradadoRedondo("#7A2491", "#561666", "#561666", 11f, 0f)
+                    setTextColor(Color.WHITE)
+                    elevation = dpF(2f)
+                } else {
+                    setBackgroundColor(Color.TRANSPARENT)
+                    setTextColor(Color.parseColor(if (esModoOscuro) "#94A3B8" else "#64748B"))
+                }
+                aplicarEfectoPresion(this)
+                setOnClickListener { if (activoRegistro) alCambiar(false) }
+            }
+            val tabReg = TextView(this).apply {
+                text = "Crear Cuenta"
+                textSize = 13.5f
+                gravity = Gravity.CENTER
+                setTypeface(null, Typeface.BOLD)
+                setPadding(dp(8), dp(10), dp(8), dp(10))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                if (activoRegistro) {
+                    background = crearDegradadoRedondo("#7A2491", "#561666", "#561666", 11f, 0f)
+                    setTextColor(Color.WHITE)
+                    elevation = dpF(2f)
+                } else {
+                    setBackgroundColor(Color.TRANSPARENT)
+                    setTextColor(Color.parseColor(if (esModoOscuro) "#94A3B8" else "#64748B"))
+                }
+                aplicarEfectoPresion(this)
+                setOnClickListener { if (!activoRegistro) alCambiar(true) }
+            }
+            barra.addView(tabLogin)
+            barra.addView(tabReg)
+            return barra
+        }
+
+        // 1. PORTADA (Entrada directa sin diálogos intermedios)
         layoutPortada = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val cardPortada = crearTarjetaFintech(this)
         val imgBanner = ImageView(this).apply {
@@ -249,10 +373,40 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             adjustViewBounds = true
             scaleType = ImageView.ScaleType.FIT_CENTER
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                setMargins(0, 10, 0, 24)
+                setMargins(0, dp(6), 0, dp(10))
             }
         }
-        val btnDueño = crearBotonPrimario(this, "👑 SOY EL DUEÑO\n(Administrador de Negocio)") {
+        val txtSubtituloPortada = TextView(this).apply {
+            text = "Anuncia tus cobros de Yape y Plin al instante por voz y lleva el control de tu caja."
+            textSize = 13.5f
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor(if (esModoOscuro) "#CBD5E1" else "#475569"))
+            setPadding(dp(8), 0, dp(8), dp(16))
+        }
+        val tiendaGuardada = prefs.getBoolean("tienda_registrada", false)
+        val nombreGuardado = prefs.getString("nombre_tienda", "") ?: ""
+        val txtNegocioGuardado = if (tiendaGuardada && nombreGuardado.isNotEmpty()) {
+            TextView(this).apply {
+                text = "✓ Negocio activo en este celular: $nombreGuardado"
+                textSize = 12.5f
+                gravity = Gravity.CENTER
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(Color.parseColor(if (esModoOscuro) "#6EE7B7" else "#047857"))
+                background = crearBordeRedondo(
+                    if (esModoOscuro) "#064E3B" else "#ECFDF5",
+                    if (esModoOscuro) "#059669" else "#A7F3D0",
+                    12f
+                )
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { setMargins(0, 0, 0, dp(12)) }
+            }
+        } else null
+
+        val btnDueño = crearBotonPrimario(this, if (tiendaGuardada) "👑 Entrar a mi Negocio" else "👑 Ya tengo cuenta (Dueño)") {
+            ocultarTecladoOnboarding()
             if (prefs.getBoolean("tienda_registrada", false)) {
                 pedirPinDueño(prefs) {
                     esSesionDueño = true
@@ -263,49 +417,107 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     verificarAsistentePermisosOEntrar()
                 }
             } else {
-                mostrarOpcionesDueñoDialog()
+                mostrarSeccion(layoutLoginDueño)
             }
         }
-        val btnCajero = crearBotonSecundario(this, "🛒 Soy Cajero (Entrar al Punto de Venta)") {
+        val btnCrearNegocioPortada = crearBotonSecundario(this, "✨ Crear Negocio Nuevo (Gratis)") {
+            ocultarTecladoOnboarding()
+            mostrarSeccion(layoutRegistroDueño)
+        }
+        val txtSeparadorCajero = TextView(this).apply {
+            text = "¿Atiendes en caja o sucursal?"
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor(if (esModoOscuro) "#94A3B8" else "#64748B"))
+            setPadding(0, dp(10), 0, dp(4))
+        }
+        val btnCajero = crearBotonSecundario(this, "🛒 Soy Cajero (Entrar a Caja)") {
+            ocultarTecladoOnboarding()
             mostrarSeccion(layoutLoginCajero)
         }
         val txtAvisoLegalPortada = TextView(this).apply {
             text = "ℹ️ NotiAlDía: Voz para Yape y Plin es una herramienta independiente de anuncio por voz y control de caja para comercios. No somos una entidad bancaria, no retenemos dinero y no tenemos afiliación oficial con BCP (Yape) ni Interbank/BBVA/Scotiabank (Plin)."
             textSize = 11f
-            setTextColor(Color.parseColor("#64748B"))
+            setTextColor(Color.parseColor(if (esModoOscuro) "#94A3B8" else "#64748B"))
             gravity = Gravity.CENTER
-            setPadding(8, 14, 8, 4)
+            setPadding(dp(8), dp(14), dp(8), dp(4))
         }
         val btnPoliticaPortada = Button(this).apply {
             text = "📄 Política de Privacidad y Seguridad de Datos"
-            setTextColor(Color.parseColor("#2563EB"))
+            setTextColor(Color.parseColor(if (esModoOscuro) "#60A5FA" else "#2563EB"))
             setBackgroundColor(Color.TRANSPARENT)
             textSize = 12f
             isAllCaps = false
             setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(URL_POLITICA_PRIVACIDAD))) }
         }
         cardPortada.addView(imgBanner)
+        cardPortada.addView(txtSubtituloPortada)
+        if (txtNegocioGuardado != null) cardPortada.addView(txtNegocioGuardado)
         cardPortada.addView(btnDueño)
+        cardPortada.addView(btnCrearNegocioPortada)
+        cardPortada.addView(txtSeparadorCajero)
         cardPortada.addView(btnCajero)
         cardPortada.addView(txtAvisoLegalPortada)
         cardPortada.addView(btnPoliticaPortada)
         layoutPortada.addView(cardPortada)
 
-        // 2. REGISTRO DUEÑO
+        // 2. REGISTRO DUEÑO (Con pestañas rápidas + ojito PIN + navegación fluida)
         layoutRegistroDueño = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         val cardReg = crearTarjetaFintech(this)
-        val inNom = crearInputFintech(this, "Nombre de tu Negocio")
-        inCorreoRegistro = crearInputFintech(this, "Correo Gmail")
-        val btnGoogleReg = crearBotonSecundario(this, "G Seleccionar mi Correo de Google") {
+        val tabsReg = crearTabsAccesoDueno(activoRegistro = true) { irARegistro ->
+            if (!irARegistro) {
+                ocultarTecladoOnboarding()
+                val corEscrito = inCorreoRegistro.text.toString().trim()
+                if (corEscrito.isNotEmpty() && inCorreoLoginDueño.text.toString().trim().isEmpty()) {
+                    inCorreoLoginDueño.setText(corEscrito)
+                }
+                mostrarSeccion(layoutLoginDueño)
+            }
+        }
+        val txtTitReg = TextView(this).apply {
+            text = "Crea tu negocio en segundos"
+            textSize = 20f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor(if (esModoOscuro) "#E9D5FF" else COLOR_PRIMARY))
+        }
+        val txtSubReg = TextView(this).apply {
+            text = "Solo necesitas el nombre de tu negocio, tu Gmail y un PIN de 4 dígitos."
+            textSize = 12.5f
+            setTextColor(Color.parseColor(if (esModoOscuro) "#94A3B8" else "#64748B"))
+            setPadding(0, dp(2), 0, dp(12))
+        }
+        val inNom = crearInputFintech(this, "Nombre de tu negocio (Ej: Bodega Sol)").apply {
+            isSingleLine = true
+            maxLines = 1
+            imeOptions = EditorInfo.IME_ACTION_NEXT
+        }
+        inCorreoRegistro = crearInputFintech(this, "Tu correo Gmail").apply {
+            isSingleLine = true
+            maxLines = 1
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+            imeOptions = EditorInfo.IME_ACTION_NEXT
+        }
+        val btnGoogleReg = crearBotonSecundario(this, "G  Usar mi correo Gmail del celular") {
             try {
                 val intent = AccountManager.newChooseAccountIntent(null, null, arrayOf("com.google"), null, null, null, null)
                 startActivityForResult(intent, REQ_GOOGLE_PICKER_REGISTRO)
-            } catch (e: Exception) {}
+            } catch (e: Exception) {
+                Toast.makeText(this, "Escribe tu correo manualmente arriba", Toast.LENGTH_SHORT).show()
+            }
         }
-        val inP1 = crearInputFintech(this, "Crea tu PIN (4 dígitos)").apply { inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD }
-        val inP2 = crearInputFintech(this, "Confirmar PIN (4 dígitos)").apply { inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD }
+        val (wrapP1, inP1) = crearCampoPinConOjito("Crea tu PIN (4 dígitos)", 4, EditorInfo.IME_ACTION_NEXT)
+        val (wrapP2, inP2) = crearCampoPinConOjito("Repite tu PIN (4 dígitos)", 4, EditorInfo.IME_ACTION_DONE)
         lateinit var btnCrear: Button
+        inP2.setOnEditorActionListener { _, actionId, event ->
+            if (actionId == EditorInfo.IME_ACTION_DONE ||
+                (event != null && event.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
+            ) {
+                btnCrear.performClick()
+                true
+            } else false
+        }
         btnCrear = crearBotonPrimario(this, "Crear mi Negocio 🚀") {
+            ocultarTecladoOnboarding()
             if (procesandoRegistroTienda) {
                 Toast.makeText(this, "⏳ Ya estamos creando tu negocio, espera un momento...", Toast.LENGTH_SHORT).show()
                 return@crearBotonPrimario
@@ -314,9 +526,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val cor = inCorreoRegistro.text.toString().trim()
             val p1 = inP1.text.toString().trim()
             val p2 = inP2.text.toString().trim()
-            if (nom.isEmpty() || cor.isEmpty() || p1.length < 4 || p1 != p2) {
-                Toast.makeText(this, "Verifica los datos y que los PIN coincidan", Toast.LENGTH_SHORT).show()
-                return@crearBotonPrimario
+            when {
+                nom.isEmpty() -> {
+                    Toast.makeText(this, "Escribe el nombre de tu negocio", Toast.LENGTH_SHORT).show()
+                    inNom.requestFocus()
+                    return@crearBotonPrimario
+                }
+                cor.isEmpty() || !cor.contains("@") -> {
+                    Toast.makeText(this, "Ingresa o elige un correo Gmail válido", Toast.LENGTH_SHORT).show()
+                    inCorreoRegistro.requestFocus()
+                    return@crearBotonPrimario
+                }
+                p1.length < 4 -> {
+                    Toast.makeText(this, "Tu PIN debe tener exactamente 4 dígitos", Toast.LENGTH_SHORT).show()
+                    inP1.requestFocus()
+                    return@crearBotonPrimario
+                }
+                p1 != p2 -> {
+                    Toast.makeText(this, "Los dos PIN no coinciden. Revisa con el ícono 👁️", Toast.LENGTH_SHORT).show()
+                    inP2.requestFocus()
+                    return@crearBotonPrimario
+                }
             }
 
             // Candado Anti-Doble Clic inmediato + reutilización de código si es el mismo intento
@@ -385,36 +615,97 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
         }
-        val btnLinkLogin = Button(this).apply {
-            text = "¿Ya tienes cuenta? Inicia sesión aquí"
-            setTextColor(Color.parseColor("#2563EB"))
-            setBackgroundColor(Color.TRANSPARENT)
-            setOnClickListener { mostrarSeccion(layoutLoginDueño) }
+        val btnRegresarReg = TextView(this).apply {
+            text = "← Regresar al inicio"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD))
+            setTextColor(Color.parseColor(if (esModoOscuro) "#60A5FA" else "#2563EB"))
+            minHeight = dp(44)
+            setPadding(dp(8), dp(10), dp(8), dp(4))
+            aplicarEfectoPresion(this)
+            setOnClickListener {
+                ocultarTecladoOnboarding()
+                mostrarSeccion(layoutPortada)
+            }
         }
-        cardReg.addView(TextView(this).apply { text = "Nuevo Negocio 👑"; textSize = 22f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor(COLOR_PRIMARY)) })
-        cardReg.addView(inNom); cardReg.addView(btnGoogleReg); cardReg.addView(inCorreoRegistro)
-        cardReg.addView(inP1); cardReg.addView(inP2); cardReg.addView(btnCrear); cardReg.addView(btnLinkLogin)
+        cardReg.addView(tabsReg)
+        cardReg.addView(txtTitReg)
+        cardReg.addView(txtSubReg)
+        cardReg.addView(inNom)
+        cardReg.addView(btnGoogleReg)
+        cardReg.addView(inCorreoRegistro)
+        cardReg.addView(wrapP1)
+        cardReg.addView(wrapP2)
+        cardReg.addView(btnCrear)
+        cardReg.addView(btnRegresarReg)
         layoutRegistroDueño.addView(cardReg)
 
-        // 3. LOGIN DUEÑO
+        // 3. LOGIN DUEÑO (Con pestañas rápidas + ojito PIN + recuperación con aviso claro)
         layoutLoginDueño = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         val cardLogD = crearTarjetaFintech(this)
-        inCorreoLoginDueño = crearInputFintech(this, "Correo Gmail")
-        val btnGoogleLogin = crearBotonSecundario(this, "G Seleccionar mi Correo de Google") {
+        val tabsLogD = crearTabsAccesoDueno(activoRegistro = false) { irARegistro ->
+            if (irARegistro) {
+                ocultarTecladoOnboarding()
+                val corEscrito = inCorreoLoginDueño.text.toString().trim()
+                if (corEscrito.isNotEmpty() && inCorreoRegistro.text.toString().trim().isEmpty()) {
+                    inCorreoRegistro.setText(corEscrito)
+                }
+                mostrarSeccion(layoutRegistroDueño)
+            }
+        }
+        val txtTitLogD = TextView(this).apply {
+            text = "Bienvenido de vuelta"
+            textSize = 20f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor(if (esModoOscuro) "#E9D5FF" else COLOR_PRIMARY))
+        }
+        val txtSubLogD = TextView(this).apply {
+            text = "Ingresa con tu correo Gmail y tu PIN de 4 dígitos."
+            textSize = 12.5f
+            setTextColor(Color.parseColor(if (esModoOscuro) "#94A3B8" else "#64748B"))
+            setPadding(0, dp(2), 0, dp(12))
+        }
+        inCorreoLoginDueño = crearInputFintech(this, "Tu correo Gmail").apply {
+            isSingleLine = true
+            maxLines = 1
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+            imeOptions = EditorInfo.IME_ACTION_NEXT
+        }
+        val btnGoogleLogin = crearBotonSecundario(this, "G  Usar mi correo Gmail del celular") {
             try {
                 val intent = AccountManager.newChooseAccountIntent(null, null, arrayOf("com.google"), null, null, null, null)
                 startActivityForResult(intent, REQ_GOOGLE_PICKER_LOGIN)
-            } catch (e: Exception) {}
+            } catch (e: Exception) {
+                Toast.makeText(this, "Escribe tu correo manualmente arriba", Toast.LENGTH_SHORT).show()
+            }
         }
-        val inPinLogD = crearInputFintech(this, "PIN (4 dígitos)").apply { inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD }
+        val (wrapPinLogD, inPinLogD) = crearCampoPinConOjito("Tu PIN (4 dígitos)", 4, EditorInfo.IME_ACTION_DONE)
         lateinit var btnEntrarDueño: Button
+        inPinLogD.setOnEditorActionListener { _, actionId, event ->
+            if (actionId == EditorInfo.IME_ACTION_DONE ||
+                (event != null && event.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
+            ) {
+                btnEntrarDueño.performClick()
+                true
+            } else false
+        }
         btnEntrarDueño = crearBotonPrimario(this, "Ingresar a mi Negocio 🚀") {
+            ocultarTecladoOnboarding()
             if (procesandoLoginDueno) return@crearBotonPrimario
             val cor = inCorreoLoginDueño.text.toString().trim()
             val pin = inPinLogD.text.toString().trim()
-            if (cor.isEmpty() || pin.isEmpty()) {
-                Toast.makeText(this, "Ingresa tu correo y PIN", Toast.LENGTH_SHORT).show()
-                return@crearBotonPrimario
+            when {
+                cor.isEmpty() -> {
+                    Toast.makeText(this, "Ingresa o selecciona tu correo Gmail", Toast.LENGTH_SHORT).show()
+                    inCorreoLoginDueño.requestFocus()
+                    return@crearBotonPrimario
+                }
+                pin.isEmpty() -> {
+                    Toast.makeText(this, "Ingresa tu PIN de 4 dígitos", Toast.LENGTH_SHORT).show()
+                    inPinLogD.requestFocus()
+                    return@crearBotonPrimario
+                }
             }
             procesandoLoginDueno = true
             btnEntrarDueño.isEnabled = false
@@ -475,26 +766,88 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
         }
-        val btnOlvido = Button(this).apply {
+        val btnOlvido = TextView(this).apply {
             text = "¿Olvidaste tu PIN? Recupéralo por correo"
-            setTextColor(Color.parseColor("#2563EB"))
-            setBackgroundColor(Color.TRANSPARENT)
+            textSize = 13.5f
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor(if (esModoOscuro) "#60A5FA" else "#2563EB"))
+            minHeight = dp(40)
+            setPadding(dp(8), dp(10), dp(8), dp(2))
+            aplicarEfectoPresion(this)
             setOnClickListener {
                 val cor = inCorreoLoginDueño.text.toString().trim()
-                if (cor.isNotEmpty()) solicitarRecuperacionPinPorCorreo(cor)
+                if (cor.isEmpty() || !cor.contains("@")) {
+                    Toast.makeText(this@MainActivity, "Escribe primero tu correo Gmail para enviarte tu PIN", Toast.LENGTH_SHORT).show()
+                    inCorreoLoginDueño.requestFocus()
+                } else {
+                    ocultarTecladoOnboarding()
+                    solicitarRecuperacionPinPorCorreo(cor)
+                }
             }
         }
-        cardLogD.addView(TextView(this).apply { text = "Iniciar Sesión 👑"; textSize = 22f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor(COLOR_PRIMARY)) })
-        cardLogD.addView(btnGoogleLogin); cardLogD.addView(inCorreoLoginDueño); cardLogD.addView(inPinLogD); cardLogD.addView(btnEntrarDueño); cardLogD.addView(btnOlvido)
+        val btnRegresarLogD = TextView(this).apply {
+            text = "← Regresar al inicio"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD))
+            setTextColor(Color.parseColor(if (esModoOscuro) "#60A5FA" else "#2563EB"))
+            minHeight = dp(44)
+            setPadding(dp(8), dp(6), dp(8), dp(4))
+            aplicarEfectoPresion(this)
+            setOnClickListener {
+                ocultarTecladoOnboarding()
+                mostrarSeccion(layoutPortada)
+            }
+        }
+        cardLogD.addView(tabsLogD)
+        cardLogD.addView(txtTitLogD)
+        cardLogD.addView(txtSubLogD)
+        cardLogD.addView(btnGoogleLogin)
+        cardLogD.addView(inCorreoLoginDueño)
+        cardLogD.addView(wrapPinLogD)
+        cardLogD.addView(btnEntrarDueño)
+        cardLogD.addView(btnOlvido)
+        cardLogD.addView(btnRegresarLogD)
         layoutLoginDueño.addView(cardLogD)
 
-        // 4. LOGIN CAJERO
+        // 4. LOGIN CAJERO (Con ojito PIN + navegación fluida + enlace regresar)
         layoutLoginCajero = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         val cardLogC = crearTarjetaFintech(this)
-        val inCodC = crearInputFintech(this, "Código de Tienda (Ej: BODEG-123)").apply { setText(prefs.getString("codigo_tienda", "")) }
-        val inNomC = crearInputFintech(this, "Tu Nombre (Ej: Carlos)")
-        val inPinC = crearInputFintech(this, "PIN").apply { inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD }
-        val btnEntrarCaja = crearBotonPrimario(this, "Iniciar Turno de Caja 🚀") {
+        val txtTitLogC = TextView(this).apply {
+            text = "Acceso para Cajeros 🛒"
+            textSize = 21f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor(if (esModoOscuro) "#E9D5FF" else COLOR_PRIMARY))
+        }
+        val txtSubLogC = TextView(this).apply {
+            text = "Pide al dueño el código de tienda, tu nombre y tu PIN."
+            textSize = 12.5f
+            setTextColor(Color.parseColor(if (esModoOscuro) "#94A3B8" else "#64748B"))
+            setPadding(0, dp(2), 0, dp(12))
+        }
+        val inCodC = crearInputFintech(this, "Código de Tienda (Ej: BODEG-123)").apply {
+            setText(prefs.getString("codigo_tienda", ""))
+            isSingleLine = true
+            maxLines = 1
+            imeOptions = EditorInfo.IME_ACTION_NEXT
+        }
+        val inNomC = crearInputFintech(this, "Tu Nombre (Ej: Carlos)").apply {
+            isSingleLine = true
+            maxLines = 1
+            imeOptions = EditorInfo.IME_ACTION_NEXT
+        }
+        val (wrapPinC, inPinC) = crearCampoPinConOjito("Tu PIN de cajero", 0, EditorInfo.IME_ACTION_DONE)
+        lateinit var btnEntrarCaja: Button
+        inPinC.setOnEditorActionListener { _, actionId, event ->
+            if (actionId == EditorInfo.IME_ACTION_DONE ||
+                (event != null && event.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
+            ) {
+                btnEntrarCaja.performClick()
+                true
+            } else false
+        }
+        btnEntrarCaja = crearBotonPrimario(this, "Iniciar Turno de Caja 🚀") {
+            ocultarTecladoOnboarding()
             if (procesandoLoginCajero) {
                 Toast.makeText(this, "⏳ Conectando con la caja, espera un momento...", Toast.LENGTH_SHORT).show()
                 return@crearBotonPrimario
@@ -502,9 +855,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val cod = inCodC.text.toString().trim()
             val caj = inNomC.text.toString().trim()
             val pin = inPinC.text.toString().trim()
-            if (cod.isEmpty() || caj.isEmpty() || pin.isEmpty()) {
-                Toast.makeText(this, "Completa el código de tienda, tu nombre y PIN", Toast.LENGTH_SHORT).show()
-                return@crearBotonPrimario
+            when {
+                cod.isEmpty() -> {
+                    Toast.makeText(this, "Ingresa el código de tienda", Toast.LENGTH_SHORT).show()
+                    inCodC.requestFocus()
+                    return@crearBotonPrimario
+                }
+                caj.isEmpty() -> {
+                    Toast.makeText(this, "Ingresa tu nombre de cajero", Toast.LENGTH_SHORT).show()
+                    inNomC.requestFocus()
+                    return@crearBotonPrimario
+                }
+                pin.isEmpty() -> {
+                    Toast.makeText(this, "Ingresa tu PIN de cajero", Toast.LENGTH_SHORT).show()
+                    inPinC.requestFocus()
+                    return@crearBotonPrimario
+                }
             }
             ejecutarLoginCajeroConControlDeSesion(prefs, cod, caj, pin, forzarTraslado = false)
         }
@@ -512,7 +878,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "🔒 Privacidad para el Cajero: NotiAlDía NO lee el Yape personal de tu celular. Tu equipo solo recibe las alertas de cobros de la tienda."
             textSize = 12f
             setTextColor(Color.parseColor(if (esModoOscuro) "#94A3B8" else "#475569"))
-            setPadding(4, 12, 4, 4)
+            setPadding(dp(4), dp(12), dp(4), dp(4))
         }
         val btnRegresarLoginCajero = TextView(this).apply {
             text = "← Regresar al inicio de sesión"
@@ -524,15 +890,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(dp(8), dp(12), dp(8), dp(4))
             aplicarEfectoPresion(this)
             setOnClickListener {
-                try {
-                    val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-                    imm.hideSoftInputFromWindow(windowToken, 0)
-                } catch (_: Exception) {}
+                ocultarTecladoOnboarding()
                 mostrarSeccion(layoutPortada)
             }
         }
-        cardLogC.addView(TextView(this).apply { text = "Acceso para Cajeros 🛒"; textSize = 22f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor(COLOR_PRIMARY)) })
-        cardLogC.addView(inCodC); cardLogC.addView(inNomC); cardLogC.addView(inPinC); cardLogC.addView(btnEntrarCaja); cardLogC.addView(txtAvisoPrivacidadCajero); cardLogC.addView(btnRegresarLoginCajero)
+        cardLogC.addView(txtTitLogC)
+        cardLogC.addView(txtSubLogC)
+        cardLogC.addView(inCodC)
+        cardLogC.addView(inNomC)
+        cardLogC.addView(wrapPinC)
+        cardLogC.addView(btnEntrarCaja)
+        cardLogC.addView(txtAvisoPrivacidadCajero)
+        cardLogC.addView(btnRegresarLoginCajero)
         layoutLoginCajero.addView(cardLogC)
 
         // 5. BIENVENIDA & ASISTENTE

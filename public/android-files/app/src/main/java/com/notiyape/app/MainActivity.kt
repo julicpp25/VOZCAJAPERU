@@ -39,9 +39,12 @@ import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.speech.tts.TextToSpeech
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.*
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.zxing.BarcodeFormat
@@ -508,11 +511,28 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val txtAvisoPrivacidadCajero = TextView(this).apply {
             text = "🔒 Privacidad para el Cajero: NotiAlDía NO lee el Yape personal de tu celular. Tu equipo solo recibe las alertas de cobros de la tienda."
             textSize = 12f
-            setTextColor(Color.parseColor("#475569"))
+            setTextColor(Color.parseColor(if (esModoOscuro) "#94A3B8" else "#475569"))
             setPadding(4, 12, 4, 4)
         }
+        val btnRegresarLoginCajero = TextView(this).apply {
+            text = "← Regresar al inicio de sesión"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD))
+            setTextColor(Color.parseColor(if (esModoOscuro) "#60A5FA" else "#2563EB"))
+            minHeight = dp(44)
+            setPadding(dp(8), dp(12), dp(8), dp(4))
+            aplicarEfectoPresion(this)
+            setOnClickListener {
+                try {
+                    val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+                    imm.hideSoftInputFromWindow(windowToken, 0)
+                } catch (_: Exception) {}
+                mostrarSeccion(layoutPortada)
+            }
+        }
         cardLogC.addView(TextView(this).apply { text = "Acceso para Cajeros 🛒"; textSize = 22f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor(COLOR_PRIMARY)) })
-        cardLogC.addView(inCodC); cardLogC.addView(inNomC); cardLogC.addView(inPinC); cardLogC.addView(btnEntrarCaja); cardLogC.addView(txtAvisoPrivacidadCajero)
+        cardLogC.addView(inCodC); cardLogC.addView(inNomC); cardLogC.addView(inPinC); cardLogC.addView(btnEntrarCaja); cardLogC.addView(txtAvisoPrivacidadCajero); cardLogC.addView(btnRegresarLoginCajero)
         layoutLoginCajero.addView(cardLogC)
 
         // 5. BIENVENIDA & ASISTENTE
@@ -973,21 +993,95 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         filaCabeceraHist.addView(txtTitCobrosVivo)
         filaCabeceraHist.addView(btnRepetirUltimo)
 
-        inBuscarCobroCaja = crearInputFintech(this, "🔍 Buscar cliente, monto u hora...").apply {
+        val filaBuscadorCobros = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = crearBordeRedondo(
+                if (esModoOscuro) "#0F172A" else "#F8FAFC",
+                if (esModoOscuro) "#334155" else "#CBD5E1",
+                14f
+            )
+            setPadding(dp(12), dp(4), dp(4), dp(4))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { setMargins(0, 0, 0, dp(10)) }
+        }
+
+        val btnLimpiarBusqueda = TextView(this).apply {
+            text = "✕"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor(if (esModoOscuro) "#94A3B8" else "#64748B"))
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
+            aplicarEfectoPresion(this)
+        }
+
+        val ejecutarBusqueda = {
+            actualizarListaCaja(ultimoArrayCobrosCache)
+            try {
+                val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+                imm.hideSoftInputFromWindow(inBuscarCobroCaja.windowToken, 0)
+            } catch (_: Exception) {}
+            inBuscarCobroCaja.clearFocus()
+        }
+
+        inBuscarCobroCaja = EditText(this).apply {
+            hint = "Buscar cliente, monto u hora..."
             textSize = 13.5f
-            setPadding(dp(14), dp(10), dp(14), dp(10))
+            isSingleLine = true
+            maxLines = 1
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+            setBackgroundColor(Color.TRANSPARENT)
+            setTextColor(Color.parseColor(if (esModoOscuro) "#F8FAFC" else "#0F172A"))
+            setHintTextColor(Color.parseColor(if (esModoOscuro) "#64748B" else "#94A3B8"))
+            setPadding(dp(4), dp(8), dp(4), dp(8))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            setOnEditorActionListener { _, actionId, event ->
+                if (actionId == EditorInfo.IME_ACTION_SEARCH ||
+                    (event != null && event.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
+                ) {
+                    ejecutarBusqueda()
+                    true
+                } else {
+                    false
+                }
+            }
             addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    btnLimpiarBusqueda.visibility = if (s.isNullOrBlank()) View.GONE else View.VISIBLE
                     actualizarListaCaja(ultimoArrayCobrosCache)
                 }
                 override fun afterTextChanged(s: android.text.Editable?) {}
             })
         }
 
+        btnLimpiarBusqueda.setOnClickListener {
+            inBuscarCobroCaja.setText("")
+            ejecutarBusqueda()
+        }
+
+        val btnBuscarLupa = ImageButton(this).apply {
+            setImageResource(R.drawable.ic_search)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            contentDescription = "Buscar cobros"
+            background = crearDegradadoRedondo("#7A2491", "#561666", "#561666", 11f, 0f)
+            setPadding(dp(9), dp(9), dp(9), dp(9))
+            layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply { setMargins(dp(4), 0, 0, 0) }
+            aplicarEfectoPresion(this)
+            setOnClickListener { ejecutarBusqueda() }
+        }
+
+        filaBuscadorCobros.addView(inBuscarCobroCaja)
+        filaBuscadorCobros.addView(btnLimpiarBusqueda)
+        filaBuscadorCobros.addView(btnBuscarLupa)
+
         layoutListaCobrosCaja = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         cardHist.addView(filaCabeceraHist)
-        cardHist.addView(inBuscarCobroCaja)
+        cardHist.addView(filaBuscadorCobros)
         cardHist.addView(layoutListaCobrosCaja)
         cardHist.addView(crearBotonSecundario(this, "📲 Enviar Cuadre por WhatsApp") { enviarCuadrePorWhatsApp() })
         cardHist.addView(crearBotonSecundario(this, "📊 Descargar mi Excel (Google Sheets)") { descargarOesAbrirGoogleSheet() })
@@ -2814,7 +2908,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         val huellasVistas = HashSet<String>()
 
-        for (i in 0 until minOf(array.length(), 40)) {
+        val limiteIteracion = if (textoBusqueda.isNotEmpty()) array.length() else minOf(array.length(), 40)
+        for (i in 0 until limiteIteracion) {
             val item = array.getJSONObject(i)
             val mStr = item.optString("monto", "0.00")
             val fStr = item.optString("fecha", "")
@@ -2844,6 +2939,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val coincide = nomStr.lowercase(Locale.ROOT).contains(textoBusqueda) ||
                     mStr.lowercase(Locale.ROOT).contains(textoBusqueda) ||
                     hStr.lowercase(Locale.ROOT).contains(textoBusqueda) ||
+                    fStr.lowercase(Locale.ROOT).contains(textoBusqueda) ||
+                    metStr.lowercase(Locale.ROOT).contains(textoBusqueda) ||
                     cajeroItem.lowercase(Locale.ROOT).contains(textoBusqueda)
                 if (!coincide) continue
             }
@@ -2902,6 +2999,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         totalVentasFiltradas = suma
         totalYapeFiltrado = sumaYape
         totalPlinFiltrado = sumaPlin
+        if (conteo == 0 && textoBusqueda.isNotEmpty()) {
+            layoutListaCobrosCaja.addView(TextView(this).apply {
+                text = "No se encontraron cobros para \"$textoBusqueda\""
+                textSize = 13f
+                gravity = Gravity.CENTER
+                setTextColor(Color.parseColor(if (esModoOscuro) "#94A3B8" else "#64748B"))
+                setPadding(dp(12), dp(14), dp(12), dp(14))
+            })
+        }
         cantidadVentasFiltradas = conteo
         actualizarVistaSaldo()
     }

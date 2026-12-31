@@ -67,4 +67,6 @@ dependencies {
     // Librería oficial de Notificaciones Push de Google Firebase
     implementation(platform("com.google.firebase:firebase-bom:33.4.0"))
     implementation("com.google.firebase:firebase-messaging")
+    // Cloud Firestore (doble escritura en tiempo real junto a Google Sheets)
+    implementation("com.google.firebase:firebase-firestore")
 }

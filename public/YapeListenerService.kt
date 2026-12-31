@@ -30,6 +30,8 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -337,6 +339,9 @@ class YapeListenerService : NotificationListenerService(), TextToSpeech.OnInitLi
     private fun obtenerFraseSegunModoYMonto(montoDouble: Double): String {
         val prefs = getSharedPreferences("YapePrefs", Context.MODE_PRIVATE)
         val modo = prefs.getString("modo_frases_voz", "MOTIVADOR") ?: "MOTIVADOR"
+        if (modo.equals("DIRECTO", ignoreCase = true)) {
+            return ""
+        }
         if (modo != "BARRIO") {
             return frasesMotivadoras.random()
         }
@@ -840,6 +845,19 @@ class YapeListenerService : NotificationListenerService(), TextToSpeech.OnInitLi
         }
 
         // =========================================================================
+        // ESCUDO 1.5: DESCARTAR OPERACIONES SALIENTES (RECARGAS, ENVÍOS, COMPRAS)
+        // =========================================================================
+        val esClaramenteEntrante = texto.contains(
+            Regex("(te ha yapead|te yape[oó]|te ha plinead|te ha pinead|te pline[oó]|te ha enviad|te envi[oó]|te ha transferid|te transfiri[oó]|te ha mandad|te mand[oó]|recibiste un pago|recibiste un yape|recibiste un plin|has recibido un plin|te hicieron un plin|abono plin)", RegexOption.IGNORE_CASE)
+        )
+        val esOperacionSalienteORecarga = texto.contains(
+            Regex("(recargaste|recarg[oó]|tu recarga|recarga exitosa|recarga realizada|recarga de celular|recarga celular|recarga a\\s|recarga al\\s|portal claro|yapeaste|plineaste|enviaste|transferiste|pagaste|compraste|retiraste|hiciste un yape|hiciste un plin|realizaste un pago|realizaste una transferencia|tu pago a\\s|tu pago de servicio|tu compra|compra en\\s|compra aprobada|compra exitosa|pago de servicio|env[ií]o exitoso|yapeo enviado|plin enviado|yapeo realizado|pago realizado)", RegexOption.IGNORE_CASE)
+        )
+        if (esOperacionSalienteORecarga && !esClaramenteEntrante) {
+            return
+        }
+
+        // =========================================================================
         // ESCUDO 2: VERBO DE PAGO OBLIGATORIO (YAPE Y TODOS LOS BANCOS PLIN)
         // =========================================================================
         val tieneVerboPago = texto.contains(
@@ -953,6 +971,19 @@ class YapeListenerService : NotificationListenerService(), TextToSpeech.OnInitLi
 
         guardarCobroLocal(remitente, montoNormalizado, metodo)
 
+        // Doble escritura en Cloud Firestore (no bloquea ni afecta Google Sheets ni el audio)
+        escribirCobroEnFirestore(
+            codigoTienda = codigoTienda,
+            idUnicoRaw = idUnicoOperacion,
+            nombre = "$remitente ($metodo)",
+            montoTexto = montoNormalizado,
+            metodo = metodo,
+            cajero = cajeroActual,
+            fecha = fechaHoy,
+            hora = horaCorta,
+            timestampMs = nowMs
+        )
+
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val json = JSONObject().apply {
@@ -984,11 +1015,68 @@ class YapeListenerService : NotificationListenerService(), TextToSpeech.OnInitLi
         }
     }
 
+    private fun escribirCobroEnFirestore(
+        codigoTienda: String,
+        idUnicoRaw: String,
+        nombre: String,
+        montoTexto: String,
+        metodo: String,
+        cajero: String,
+        fecha: String,
+        hora: String,
+        timestampMs: Long
+    ) {
+        try {
+            val codLimpio = codigoTienda.trim()
+            val idFirestore = idUnicoRaw.trim().replace(Regex("[/\\s]+"), "_")
+            val montoNum = montoTexto.replace(",", ".").trim().toDoubleOrNull() ?: 0.0
+            val nombreLimpio = nombre.trim()
+            if (codLimpio.length < 3 || idFirestore.isEmpty() || nombreLimpio.isEmpty() || montoNum <= 0.0) {
+                return
+            }
+
+            val datos = hashMapOf<String, Any>(
+                "codigoTienda" to codLimpio,
+                "idUnico" to idFirestore,
+                "nombre" to nombreLimpio,
+                "monto" to montoNum,
+                "metodo" to metodo.ifBlank { "Yape" },
+                "cajero" to cajero.ifBlank { "Caja Principal" },
+                "fecha" to fecha,
+                "hora" to hora,
+                "timestamp" to timestampMs,
+                "consumido" to false,
+                "creadoEn" to FieldValue.serverTimestamp()
+            )
+
+            FirebaseFirestore.getInstance()
+                .collection("tiendas")
+                .document(codLimpio)
+                .collection("cobros")
+                .document(idFirestore)
+                .set(datos)
+        } catch (_: Exception) {
+            // Nunca interrumpe el anuncio de voz ni el envío principal a Google Sheets
+        }
+    }
+
     private fun sincronizarColaPendienteSQLite(dbHelper: OfflineDatabaseHelper) {
         val pendientes = dbHelper.obtenerCobrosPendientes()
         for (item in pendientes) {
             try {
                 dbHelper.marcarComoSincronizado(item.idLocal)
+                val idColaFirestore = "${item.codigoTienda}_${item.nombre}_${item.monto}_${item.timestamp}"
+                escribirCobroEnFirestore(
+                    codigoTienda = item.codigoTienda,
+                    idUnicoRaw = idColaFirestore,
+                    nombre = "${item.nombre} (${item.metodo})",
+                    montoTexto = item.monto,
+                    metodo = item.metodo,
+                    cajero = item.cajero,
+                    fecha = item.fecha,
+                    hora = item.hora,
+                    timestampMs = item.timestamp
+                )
                 val json = JSONObject().apply {
                     put("codigoTienda", item.codigoTienda)
                     put("nombre", "${item.nombre} (${item.metodo})")
@@ -1027,8 +1115,13 @@ class YapeListenerService : NotificationListenerService(), TextToSpeech.OnInitLi
             ""
         }
         val mNum = if (montoDouble > 0.0) montoDouble else (monto.replace(",", ".").toDoubleOrNull() ?: 1.0)
-        val animo = obtenerFraseSegunModoYMonto(mNum)
-        val discurso = "¡Te llegó un $metodoVoz de $fraseMonto$fraseCliente! $animo"
+        val modoVoz = getSharedPreferences("YapePrefs", Context.MODE_PRIVATE).getString("modo_frases_voz", "MOTIVADOR") ?: "MOTIVADOR"
+        val discurso = if (modoVoz.equals("DIRECTO", ignoreCase = true)) {
+            "$metodoVoz de $fraseMonto$fraseCliente"
+        } else {
+            val animo = obtenerFraseSegunModoYMonto(mNum)
+            "¡Te llegó un $metodoVoz de $fraseMonto$fraseCliente! $animo"
+        }
 
         hablarAhoraConFocoDeAudio(discurso)
     }

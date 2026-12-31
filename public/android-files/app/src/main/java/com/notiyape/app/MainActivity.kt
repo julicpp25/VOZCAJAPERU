@@ -106,6 +106,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var switchVozCaja: Switch
     private lateinit var btnModoFraseMotivadora: Button
     private lateinit var btnModoFraseBarrio: Button
+    private lateinit var btnModoFraseDirecto: Button
     private lateinit var txtTotalHoyCaja: TextView
     private lateinit var txtDesgloseYapePlin: TextView
     private lateinit var barraProgresoYapeSegment: View
@@ -654,20 +655,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         barraSubCaja.addView(txtInfoCajero); barraSubCaja.addView(switchVozCaja); barraSubCaja.addView(btnLetraGrandeCaja); barraSubCaja.addView(btnKeepScreen); barraSubCaja.addView(btnSalirCaj)
 
-        // Selector de Modo de Frases de Voz (💼 Motivadoras vs 😎 De Barrio según Monto - 120 frases)
+        // Selector de Modo de Frases de Voz (Motivador, Barrio o Directo sin remate)
         val filaModosFrase = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            weightSum = 2f
+            weightSum = 3f
             setPadding(0, 0, 0, 10)
         }
         btnModoFraseMotivadora = Button(this).apply {
-            text = "💼 Frases Motivadoras"
-            textSize = 11.5f
+            text = "💼 Motivador"
+            textSize = 11f
             setTypeface(null, Typeface.BOLD)
             isAllCaps = false
-            setPadding(12, 10, 12, 10)
+            setPadding(8, 10, 8, 10)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                setMargins(0, 0, 6, 0)
+                setMargins(0, 0, 4, 0)
             }
             setOnClickListener {
                 prefs.edit().putString("modo_frases_voz", "MOTIVADOR").apply()
@@ -679,13 +680,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
         btnModoFraseBarrio = Button(this).apply {
-            text = "😎 Modo Barrio (Por Monto)"
-            textSize = 11.5f
+            text = "😎 Barrio"
+            textSize = 11f
             setTypeface(null, Typeface.BOLD)
             isAllCaps = false
-            setPadding(12, 10, 12, 10)
+            setPadding(8, 10, 8, 10)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                setMargins(6, 0, 0, 0)
+                setMargins(4, 0, 4, 0)
             }
             setOnClickListener {
                 prefs.edit().putString("modo_frases_voz", "BARRIO").apply()
@@ -696,8 +697,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
         }
+        btnModoFraseDirecto = Button(this).apply {
+            text = "🎯 Directo"
+            textSize = 11f
+            setTypeface(null, Typeface.BOLD)
+            isAllCaps = false
+            setPadding(8, 10, 8, 10)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                setMargins(4, 0, 0, 0)
+            }
+            setOnClickListener {
+                prefs.edit().putString("modo_frases_voz", "DIRECTO").apply()
+                actualizarBotonesModoFrase(prefs)
+                Toast.makeText(this@MainActivity, "🎯 Modo Directo activado (solo método, monto y nombre)", Toast.LENGTH_SHORT).show()
+                if (vozLista) {
+                    motorVozCajero?.speak("Modo directo activado", TextToSpeech.QUEUE_FLUSH, null, "MODO_DIRECTO")
+                }
+            }
+        }
         filaModosFrase.addView(btnModoFraseMotivadora)
         filaModosFrase.addView(btnModoFraseBarrio)
+        filaModosFrase.addView(btnModoFraseDirecto)
         actualizarBotonesModoFrase(prefs)
 
         // Filtro Fechas Admin
@@ -1477,26 +1497,43 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun actualizarBotonesModoFrase(prefs: android.content.SharedPreferences) {
-        if (!::btnModoFraseMotivadora.isInitialized || !::btnModoFraseBarrio.isInitialized) return
+        if (!::btnModoFraseMotivadora.isInitialized || !::btnModoFraseBarrio.isInitialized || !::btnModoFraseDirecto.isInitialized) return
         val modo = prefs.getString("modo_frases_voz", "MOTIVADOR") ?: "MOTIVADOR"
-        val esBarrio = modo.equals("BARRIO", ignoreCase = true)
-        if (esBarrio) {
-            btnModoFraseBarrio.background = crearDegradadoRedondo("#F59E0B", "#D97706", "#B45309", 14f, 0f)
-            btnModoFraseBarrio.setTextColor(Color.WHITE)
-            btnModoFraseBarrio.elevation = dpF(3f)
-            btnModoFraseMotivadora.background = crearBordeRedondo(if (esModoOscuro) "#1E293B" else "#FFFFFF", if (esModoOscuro) "#334155" else "#E2E8F0", 14f)
-            btnModoFraseMotivadora.setTextColor(Color.parseColor(if (esModoOscuro) "#CBD5E1" else "#475569"))
-            btnModoFraseMotivadora.elevation = 0f
-        } else {
-            btnModoFraseMotivadora.background = crearDegradadoRedondo("#7A2491", "#561666", "#561666", 14f, 0f)
-            btnModoFraseMotivadora.setTextColor(Color.WHITE)
-            btnModoFraseMotivadora.elevation = dpF(3f)
-            btnModoFraseBarrio.background = crearBordeRedondo(if (esModoOscuro) "#1E293B" else "#FFFFFF", if (esModoOscuro) "#334155" else "#E2E8F0", 14f)
-            btnModoFraseBarrio.setTextColor(Color.parseColor(if (esModoOscuro) "#CBD5E1" else "#475569"))
-            btnModoFraseBarrio.elevation = 0f
+        val bgInactivo = crearBordeRedondo(if (esModoOscuro) "#1E293B" else "#FFFFFF", if (esModoOscuro) "#334155" else "#E2E8F0", 14f)
+        val txtInactivo = Color.parseColor(if (esModoOscuro) "#CBD5E1" else "#475569")
+
+        btnModoFraseMotivadora.background = crearBordeRedondo(if (esModoOscuro) "#1E293B" else "#FFFFFF", if (esModoOscuro) "#334155" else "#E2E8F0", 14f)
+        btnModoFraseMotivadora.setTextColor(txtInactivo)
+        btnModoFraseMotivadora.elevation = 0f
+
+        btnModoFraseBarrio.background = bgInactivo
+        btnModoFraseBarrio.setTextColor(txtInactivo)
+        btnModoFraseBarrio.elevation = 0f
+
+        btnModoFraseDirecto.background = crearBordeRedondo(if (esModoOscuro) "#1E293B" else "#FFFFFF", if (esModoOscuro) "#334155" else "#E2E8F0", 14f)
+        btnModoFraseDirecto.setTextColor(txtInactivo)
+        btnModoFraseDirecto.elevation = 0f
+
+        when {
+            modo.equals("BARRIO", ignoreCase = true) -> {
+                btnModoFraseBarrio.background = crearDegradadoRedondo("#F59E0B", "#D97706", "#B45309", 14f, 0f)
+                btnModoFraseBarrio.setTextColor(Color.WHITE)
+                btnModoFraseBarrio.elevation = dpF(3f)
+            }
+            modo.equals("DIRECTO", ignoreCase = true) -> {
+                btnModoFraseDirecto.background = crearDegradadoRedondo("#10B981", "#059669", "#047857", 14f, 0f)
+                btnModoFraseDirecto.setTextColor(Color.WHITE)
+                btnModoFraseDirecto.elevation = dpF(3f)
+            }
+            else -> {
+                btnModoFraseMotivadora.background = crearDegradadoRedondo("#7A2491", "#561666", "#561666", 14f, 0f)
+                btnModoFraseMotivadora.setTextColor(Color.WHITE)
+                btnModoFraseMotivadora.elevation = dpF(3f)
+            }
         }
         aplicarEfectoPresion(btnModoFraseMotivadora)
         aplicarEfectoPresion(btnModoFraseBarrio)
+        aplicarEfectoPresion(btnModoFraseDirecto)
     }
 
     private fun actualizarVistaCodigoTienda(prefs: android.content.SharedPreferences) {
@@ -2605,6 +2642,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun obtenerFraseSegunModoYMontoCaja(montoDouble: Double): String {
         val prefs = getSharedPreferences("YapePrefs", Context.MODE_PRIVATE)
         val modo = prefs.getString("modo_frases_voz", "MOTIVADOR") ?: "MOTIVADOR"
+        if (modo.equals("DIRECTO", ignoreCase = true)) {
+            return ""
+        }
         if (!modo.equals("BARRIO", ignoreCase = true)) {
             val motivadoras = listOf(
                 "¡A seguir sumando!", "¡Excelente venta!", "¡Negocio en marcha!",
@@ -2677,11 +2717,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             } else {
                 ""
             }
+            val modoActual = getSharedPreferences("YapePrefs", Context.MODE_PRIVATE).getString("modo_frases_voz", "MOTIVADOR") ?: "MOTIVADOR"
             val remateModo = obtenerFraseSegunModoYMontoCaja(montoCalculado)
             val mensajeVoz = if (esPagoIncompleto) {
                 val faltante = String.format(Locale.US, "%.2f", montoEsperado - montoCalculado).removeSuffix(".00")
                 val esperadoTxt = String.format(Locale.US, "%.2f", montoEsperado).removeSuffix(".00")
                 "¡Atención caja! Se recibió $frase$fraseCliente, pero el cobro era de $esperadoTxt soles. ¡Faltan $faltante soles!"
+            } else if (modoActual.equals("DIRECTO", ignoreCase = true)) {
+                val metodoCaja = when {
+                    nombreCliente.contains("plin", ignoreCase = true) -> "Plin"
+                    nombreCliente.contains("yape", ignoreCase = true) -> "Yape"
+                    else -> "Cobro"
+                }
+                "$metodoCaja de $frase$fraseCliente"
             } else {
                 "¡Te llegó un cobro de $frase$fraseCliente! $remateModo"
             }

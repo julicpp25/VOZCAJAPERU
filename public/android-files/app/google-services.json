@@ -1,13 +1,13 @@
 {
   "project_info": {
-    "project_number": "162534409047",
-    "project_id": "noticobrosperu-b9a73",
-    "storage_bucket": "noticobrosperu-b9a73.firebasestorage.app"
+    "project_number": "1021580846990",
+    "project_id": "cajavozperu",
+    "storage_bucket": "cajavozperu.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:162534409047:android:166850124aa0e08f163412",
+        "mobilesdk_app_id": "1:1021580846990:android:0136bd8e40f44ae47ca6df",
         "android_client_info": {
           "package_name": "com.notiyape.app"
         }
@@ -15,7 +15,7 @@
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyAvchdyF_n9-92V7o7odLRM6-8IPrSgKs0"
+          "current_key": "AIzaSyDTtiWZalzkPA1CANGKkb8WUms30RZDUsA"
         }
       ],
       "services": {
